@@ -1,0 +1,49 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Lets you upload just the project zip to the repo root (it overwrites matching files).
+      - run: if [ -f chess_analyzer_project.zip ]; then unzip -o chess_analyzer_project.zip; fi
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk/*
+      - name: Install Android NDK
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKM="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM="$(command -v sdkmanager)"
+          install_ndk() {
+            rm -rf "$SDK_DIR/ndk/27.0.12077973" "$SDK_DIR/.downloadIntermediates"
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            yes | "$SDKM" --install "ndk;27.0.12077973"
+          }
+          install_ndk || { sleep 10; install_ndk; }
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.38.7'
+      - run: flutter create --platforms=android --project-name chess_analyzer .
+      - name: Allow internet in release builds
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'permission.INTERNET' $M || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
+      - run: flutter pub get
+      - name: Patch stockfish jcenter
+        run: find "$HOME/.pub-cache" -path "*stockfish*/android/build.gradle" -exec sed -i "s/jcenter()/mavenCentral()/g" {} +
+      - name: Build APK
+        run: >
+          flutter build apk --release
+          --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}"
+          --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          
