@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'app_config.dart';
 import 'config.dart';
 import 'screens/shop.dart';
 import 'theme.dart';
@@ -7,8 +8,8 @@ import 'theme.dart';
 /// Balance as the server last reported it, null until it has been loaded.
 final credits = ValueNotifier<int?>(null);
 
-const adReward = 30;
-const adLimit = 5;
+int get adReward => AppConfig.adReward;
+int get adLimit => AppConfig.adLimit;
 
 /// Rewarded ads watched today (UTC day, like the server).
 final adsWatched = ValueNotifier<int>(0);

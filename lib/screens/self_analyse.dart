@@ -3,6 +3,7 @@ import 'package:dartchess/dartchess.dart' hide Board, File;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../analysis.dart';
+import '../app_config.dart';
 import '../engine.dart';
 import '../widgets/board.dart';
 import '../widgets/import_dialog.dart';
@@ -65,7 +66,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
         final t = await Engine.instance.evaluate(f.join(' '), 8, stale: stale);
         if (!stale()) setState(() => _threat = t.best);
       }
-      await Engine.instance.evaluate(pos.fen, 14, multiPv: 2, stale: stale, onUpdate: (lines, depth) {
+      await Engine.instance.evaluate(pos.fen, AppConfig.selfDepth, multiPv: 2, stale: stale, onUpdate: (lines, depth) {
         if (!stale()) {
           setState(() {
             _lines = lines;
@@ -225,7 +226,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
       appBar: AppBar(
         title: const Text('Analysis'),
         actions: [
-          Center(child: Text('Depth $_reached/14')),
+          Center(child: Text('Depth $_reached/${AppConfig.selfDepth}')),
           IconButton(onPressed: _settings, icon: const Icon(Icons.settings)),
         ],
       ),

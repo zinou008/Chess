@@ -7,6 +7,6 @@ const supabaseUrl = _url == '' ? 'https://khpsuzilvoqikjrjixco.supabase.co' : _u
 /// Publishable key (sb_publishable_...) from Project Settings > API Keys.
 /// Never put a secret or service_role key here.
 const _key = String.fromEnvironment('SUPABASE_ANON_KEY');
-const supabaseKey = _key == '' ? 'PASTE_PUBLISHABLE_KEY' : _key;
+const supabaseKey = _key == '' ? 'sb_publishable_NfMqMVZFMtkAD9UaR5jdzQ_URY0EuvB' : _key;
 
 SupabaseClient get supabase => Supabase.instance.client;

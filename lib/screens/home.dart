@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_config.dart';
 import '../config.dart';
 import '../credits.dart';
 import '../theme.dart';
@@ -53,6 +54,7 @@ class HomeScreen extends StatelessWidget {
               const CreditsChip(),
             ]),
           ),
+          if (AppConfig.announcement.isNotEmpty) Panel(child: Text(AppConfig.announcement)),
           Expanded(child: Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,

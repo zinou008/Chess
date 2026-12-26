@@ -2,6 +2,7 @@ import 'package:dartchess/dartchess.dart' hide Board, File;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../analysis.dart';
+import '../app_config.dart';
 import '../credits.dart';
 import '../engine.dart';
 import '../theme.dart';
@@ -106,8 +107,8 @@ class _AnalyzeState extends State<ReviewImportScreen> {
 
   Future<void> _run() async {
     final game = _game!;
-    const cost = 50;
-    const depth = 20;
+    final cost = AppConfig.reviewCost;
+    final depth = AppConfig.reviewDepth;
     setState(() => _checking = true);
     try {
       final balance = await loadCredits();
@@ -174,9 +175,10 @@ class _AnalyzeState extends State<ReviewImportScreen> {
         if (game != null)
           Panel(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text('Stockfish 18 Lite, depth 20, 50 credits. Keep this page open.'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                    'Stockfish 18 Lite, depth ${AppConfig.reviewDepth}, ${AppConfig.reviewCost} credits. Keep this page open.'),
               ),
               FilledButton(
                 onPressed: _checking ? null : _progress != null ? Engine.instance.cancel : _run,
