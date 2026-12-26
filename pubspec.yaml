@@ -12,4 +12,8 @@ dependencies:
   supabase_flutter: ^2.18.0
 flutter:
   uses-material-design: true
-  assets: [assets/, assets/pieces/, assets/icons/, assets/engine/]
+  assets: [assets/, assets/pieces/, assets/icons/, assets/engine/, assets/openings.tsv]
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

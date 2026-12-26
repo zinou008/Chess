@@ -96,7 +96,7 @@ class _AnalyzeState extends State<ReviewImportScreen> {
     final san = pos.makeSan(pos.normalizeMove(NormalMove.fromUci(eval.best))).$2;
     if (!mounted) return;
     // Charge before showing the answer, so a refused charge shows nothing.
-    await spendCredits('fast');
+    await spendCredits('pro');
     if (!mounted) return;
     setState(() {
       _result = 'Best move: $san  •  $score\n\n${[for (final l in eval.lines) '${scoreText(l, pos.turn)}   ${pvText(pos, l.pv, 5)}'].join('\n')}';
@@ -106,9 +106,8 @@ class _AnalyzeState extends State<ReviewImportScreen> {
 
   Future<void> _run() async {
     final game = _game!;
-    const cost = 10;
-    // Lite for now; depth 26 comes with the full engine on the server.
-    const depth = 16;
+    const cost = 50;
+    const depth = 20;
     setState(() => _checking = true);
     try {
       final balance = await loadCredits();
@@ -125,7 +124,7 @@ class _AnalyzeState extends State<ReviewImportScreen> {
           if (mounted) setState(() => _progress = v);
         });
         if (!mounted) return;
-        await spendCredits('fast');
+        await spendCredits('pro');
         if (mounted) {
           Navigator.push(context, MaterialPageRoute(builder: (_) => SummaryScreen(report)));
         }
@@ -177,7 +176,7 @@ class _AnalyzeState extends State<ReviewImportScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Padding(
                 padding: EdgeInsets.only(bottom: 8),
-                child: Text('Stockfish 18 Lite, depth 16, 10 credits. Keep this page open.'),
+                child: Text('Stockfish 18 Lite, depth 20, 50 credits. Keep this page open.'),
               ),
               FilledButton(
                 onPressed: _checking ? null : _progress != null ? Engine.instance.cancel : _run,

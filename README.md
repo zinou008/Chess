@@ -24,6 +24,9 @@
 
 ## Engines
 
-Stockfish 18 Lite in `assets/engine/` (GPL-3.0) runs both Self Analyse and Review Game.
+Stockfish 18 Lite in `assets/engine/` (GPL-3.0) runs on the phone: Self Analyse to depth 14, Review Game to depth 20.
 
-`server/` is not used yet. It is a starting point for full Stockfish 18 on Render, called by a Supabase Edge Function.
+## Openings and accuracy
+
+`assets/openings.tsv` is built by `tools/build_openings.py` from lichess-org/chess-openings (CC0).
+`lib/accuracy.dart` is a port of Lichess's accuracy code (lila, AGPL-3.0).

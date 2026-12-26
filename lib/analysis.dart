@@ -1,5 +1,8 @@
 import 'dart:math';
 import 'package:dartchess/dartchess.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'accuracy.dart';
+import 'openings.dart';
 import 'engine.dart';
 
 const labels = {
@@ -15,11 +18,14 @@ const labels = {
   'blunder': ('Blunder', 'This loses a lot.'),
 };
 
-const _book = [
-  'e4 e5 Nf3 Nc6 Bb5 a6 ', 'e4 e5 Nf3 Nc6 Bc4 Bc5 ', 'e4 e5 Nf3 d6 d4 ',
-  'e4 c5 Nf3 d6 d4 ', 'e4 e6 d4 d5 ', 'e4 c6 d4 d5 ',
-  'd4 d5 c4 e6 ', 'd4 d5 c4 c6 ', 'd4 Nf6 c4 g6 ',
-];
+Future<OpeningBook>? _openings;
+
+class GameReport {
+  GameReport(this.moves, this.accuracy, this.openings);
+  final List<MoveReport> moves;
+  final Accuracy accuracy;
+  final OpeningMatch openings;
+}
 
 String numbered(Position start, Iterable<String> sans) {
   var ply = (start.fullmoves - 1) * 2 + (start.turn == Side.white ? 0 : 1);
@@ -49,7 +55,7 @@ String pvText(Position start, List<String> pv, [int count = 10]) {
   final sans = <String>[];
   for (final uci in pv.take(count)) {
     final parsed = Move.parse(uci);
-    if (parsed == null) break;
+    if (parsed is! NormalMove) break;
     final move = p.normalizeMove(parsed);
     if (!p.isLegal(move)) break;
     final (next, san) = p.makeSan(move);
@@ -68,7 +74,7 @@ class MoveReport {
   final double accuracy, whiteWin;
 }
 
-Future<List<MoveReport>> analyze(String pgn, int depth, void Function(double) onProgress) async {
+Future<GameReport> analyze(String pgn, int depth, void Function(double) onProgress) async {
   final game = PgnGame.parsePgn(pgn);
   var pos = PgnGame.startingPosition(game.headers);
   final positions = [pos];
@@ -84,47 +90,61 @@ Future<List<MoveReport>> analyze(String pgn, int depth, void Function(double) on
   }
   if (moves.isEmpty) throw Exception('No moves found in the PGN');
 
+  final openings = await (_openings ??= rootBundle.loadString('assets/openings.tsv').then(OpeningBook.parse));
+  final found0 = openings.identify([for (final p in positions) p.fen]);
+  final standard = positions.first.fen == Chess.initial.fen;
+  final cps = <int>[];
   await Engine.instance.init();
   final win = <double>[];
   final best = <String>[];
   final text = <String>[];
   final alts = <List<String>>[];
-  for (final p in positions) {
+  for (var i = 0; i < positions.length; i++) {
+    final p = positions[i];
+    // Between two book moves a quick search is enough: it only shapes the windows.
+    final quiet = (i == 0 || found0.book[i - 1]) && (i == moves.length || found0.book[i]);
     var found = <String>[];
     if (p.isCheckmate) {
       win.add(0);
+      cps.add(AccuracyCalculator.mateCp(p.turn == Side.white ? -1 : 1));
       best.add('');
       text.add('#');
     } else if (p.isStalemate || p.isInsufficientMaterial) {
       win.add(50);
+      cps.add(0);
       best.add('');
       text.add('0.00');
     } else {
-      final e = await Engine.instance.evaluate(p.fen, depth, multiPv: 3);
+      final e = await Engine.instance.evaluate(p.fen, quiet ? 10 : depth, multiPv: 3);
       found = [for (final l in e.lines) '${scoreText(l, p.turn)}   ${pvText(p, l.pv, 5)}'];
       final sign = p.turn == Side.white ? 1 : -1;
       win.add(e.mate != null
           ? (e.mate! > 0 ? 100 : 0)
           : 100 / (1 + exp(-0.00368208 * (e.cp ?? 0))));
       best.add(e.best);
+      cps.add(e.mate != null ? AccuracyCalculator.mateCp(sign * e.mate!) : sign * (e.cp ?? 0));
       text.add(e.mate != null ? 'M${e.mate!.abs()}' : (sign * (e.cp ?? 0) / 100).toStringAsFixed(2));
     }
     alts.add(found);
     onProgress(win.length / positions.length);
   }
 
-  return List.generate(moves.length, (i) {
+  if (standard) cps[0] = AccuracyCalculator.initialCp;
+  final accuracy = AccuracyCalculator.calculate(cps,
+      whiteStarts: positions.first.turn == Side.white,
+      excluded: {for (var i = 0; i < moves.length; i++) if (found0.book[i]) i});
+
+  final reports = List.generate(moves.length, (i) {
     final move = moves[i];
     final san = sans[i];
     final white = positions[i].turn == Side.white;
     final after = 100 - win[i + 1];
     final drop = max(0.0, win[i] - after);
     final prevDrop = i > 0 ? max(0.0, win[i - 1] - (100 - win[i])) : 0.0;
-    final line = '${sans.take(i + 1).join(' ')} ';
     final engineMove = Move.parse(best[i]);
-    final label = _book.any((o) => o.startsWith(line))
+    final label = found0.book[i]
         ? 'book'
-        : engineMove != null && positions[i].normalizeMove(engineMove) == move
+        : engineMove is NormalMove && positions[i].normalizeMove(engineMove) == move
             ? 'best'
             : prevDrop >= 20 && drop >= 10
                 ? 'miss'
@@ -139,8 +159,8 @@ Future<List<MoveReport>> analyze(String pgn, int depth, void Function(double) on
                                 : 'excellent';
     final rank = move.from.name[1];
     final to = san.startsWith('O-O-O') ? 'c$rank' : san.startsWith('O-O') ? 'g$rank' : move.to.name;
-    final accuracy = (103.1668 * exp(-0.04354 * drop) - 3.1669).clamp(0.0, 100.0);
     return MoveReport(san, move.from.name, to, white, positions[i].fen, positions[i + 1].fen,
-        label, text[i + 1], accuracy, white ? after : 100 - after, alts[i]);
+        label, text[i + 1], accuracy.moves[i], white ? after : 100 - after, alts[i]);
   });
+  return GameReport(reports, accuracy, found0);
 }
