@@ -21,9 +21,48 @@ const _book = [
   'd4 d5 c4 e6 ', 'd4 d5 c4 c6 ', 'd4 Nf6 c4 g6 ',
 ];
 
+String numbered(Position start, Iterable<String> sans) {
+  var ply = (start.fullmoves - 1) * 2 + (start.turn == Side.white ? 0 : 1);
+  final out = <String>[];
+  for (final san in sans) {
+    if (ply.isEven) {
+      out.add('${ply ~/ 2 + 1}.');
+    } else if (out.isEmpty) {
+      out.add('${ply ~/ 2 + 1}...');
+    }
+    out.add(san);
+    ply++;
+  }
+  return out.join(' ');
+}
+
+/// White's point of view.
+String scoreText(Line l, Side turn) {
+  final s = turn == Side.white ? 1 : -1;
+  if (l.mate != null) return '${l.mate! * s < 0 ? '-' : ''}M${l.mate!.abs()}';
+  final v = s * (l.cp ?? 0) / 100;
+  return '${v > 0 ? '+' : ''}${v.toStringAsFixed(2)}';
+}
+
+String pvText(Position start, List<String> pv, [int count = 10]) {
+  var p = start;
+  final sans = <String>[];
+  for (final uci in pv.take(count)) {
+    final parsed = Move.parse(uci);
+    if (parsed == null) break;
+    final move = p.normalizeMove(parsed);
+    if (!p.isLegal(move)) break;
+    final (next, san) = p.makeSan(move);
+    sans.add(san);
+    p = next;
+  }
+  return numbered(start, sans);
+}
+
 class MoveReport {
   MoveReport(this.san, this.from, this.to, this.white, this.before, this.fen,
-      this.label, this.eval, this.accuracy, this.whiteWin);
+      this.label, this.eval, this.accuracy, this.whiteWin, this.alts);
+  final List<String> alts;
   final String san, from, to, before, fen, label, eval;
   final bool white;
   final double accuracy, whiteWin;
@@ -49,7 +88,9 @@ Future<List<MoveReport>> analyze(String pgn, int depth, void Function(double) on
   final win = <double>[];
   final best = <String>[];
   final text = <String>[];
+  final alts = <List<String>>[];
   for (final p in positions) {
+    var found = <String>[];
     if (p.isCheckmate) {
       win.add(0);
       best.add('');
@@ -59,7 +100,8 @@ Future<List<MoveReport>> analyze(String pgn, int depth, void Function(double) on
       best.add('');
       text.add('0.00');
     } else {
-      final e = await Engine.instance.evaluate(p.fen, depth);
+      final e = await Engine.instance.evaluate(p.fen, depth, multiPv: 3);
+      found = [for (final l in e.lines) '${scoreText(l, p.turn)}   ${pvText(p, l.pv, 5)}'];
       final sign = p.turn == Side.white ? 1 : -1;
       win.add(e.mate != null
           ? (e.mate! > 0 ? 100 : 0)
@@ -67,6 +109,7 @@ Future<List<MoveReport>> analyze(String pgn, int depth, void Function(double) on
       best.add(e.best);
       text.add(e.mate != null ? 'M${e.mate!.abs()}' : (sign * (e.cp ?? 0) / 100).toStringAsFixed(2));
     }
+    alts.add(found);
     onProgress(win.length / positions.length);
   }
 
@@ -98,6 +141,6 @@ Future<List<MoveReport>> analyze(String pgn, int depth, void Function(double) on
     final to = san.startsWith('O-O-O') ? 'c$rank' : san.startsWith('O-O') ? 'g$rank' : move.to.name;
     final accuracy = (103.1668 * exp(-0.04354 * drop) - 3.1669).clamp(0.0, 100.0);
     return MoveReport(san, move.from.name, to, white, positions[i].fen, positions[i + 1].fen,
-        label, text[i + 1], accuracy, white ? after : 100 - after);
+        label, text[i + 1], accuracy, white ? after : 100 - after, alts[i]);
   });
 }

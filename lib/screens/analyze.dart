@@ -7,19 +7,49 @@ import '../engine.dart';
 import '../theme.dart';
 import '../widgets/board.dart';
 import '../widgets/import_dialog.dart';
+import 'self_analyse.dart';
 import 'summary.dart';
 
-class AnalyzeScreen extends StatefulWidget {
+class AnalyzeScreen extends StatelessWidget {
   const AnalyzeScreen({super.key});
+
+  Widget _option(BuildContext context, IconData icon, String title, String sub, Widget page) => Panel(
+        padding: 8,
+        child: ListTile(
+          leading: Icon(icon, size: 36, color: brass),
+          title: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          subtitle: Text(sub),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => page)),
+        ),
+      );
+
   @override
-  State<AnalyzeScreen> createState() => _AnalyzeState();
+  Widget build(BuildContext context) => WoodScaffold(
+        title: 'Review Game',
+        actions: const [Padding(padding: EdgeInsets.only(right: 8), child: CreditsChip())],
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          _option(context, Icons.search, 'Self Analyse', 'Move the pieces with live engine help', const SelfAnalyseScreen()),
+          _option(context, Icons.star, 'Review Game', 'Full engine review of a PGN or FEN', const ReviewImportScreen()),
+        ]),
+      );
 }
 
-class _AnalyzeState extends State<AnalyzeScreen> {
+class ReviewImportScreen extends StatefulWidget {
+  const ReviewImportScreen({super.key});
+  @override
+  State<ReviewImportScreen> createState() => _AnalyzeState();
+}
+
+class _AnalyzeState extends State<ReviewImportScreen> {
+  @override
+  void dispose() {
+    if (_progress != null) Engine.instance.cancel();
+    super.dispose();
+  }
+
   Imported? _game;
   String? _result;
   List<String> _best = [];
-  bool _pro = false;
   double? _progress;
   bool _checking = false;
 
@@ -45,6 +75,7 @@ class _AnalyzeState extends State<AnalyzeScreen> {
       _result = null;
       _best = [];
     });
+    await _run();
   }
 
   /// A FEN has no moves to classify, so show the engine's best move instead.
@@ -52,7 +83,7 @@ class _AnalyzeState extends State<AnalyzeScreen> {
     final pos = Chess.fromSetup(Setup.parseFen(fen));
     if (pos.isGameOver) throw Exception('The game is already over in this position');
     await Engine.instance.init();
-    final eval = await Engine.instance.evaluate(pos.fen, depth);
+    final eval = await Engine.instance.evaluate(pos.fen, depth, multiPv: 3);
     final sign = pos.turn == Side.white ? 1 : -1;
     final String score;
     if (eval.mate != null) {
@@ -68,15 +99,15 @@ class _AnalyzeState extends State<AnalyzeScreen> {
     await spendCredits(kind);
     if (!mounted) return;
     setState(() {
-      _result = 'Best move: $san  •  $score';
+      _result = 'Best move: $san  •  $score\n\n${[for (final l in eval.lines) '${scoreText(l, pos.turn)}   ${pvText(pos, l.pv, 5)}'].join('\n')}';
       _best = [eval.best.substring(0, 2), eval.best.substring(2, 4)];
     });
   }
 
   Future<void> _run() async {
     final game = _game!;
-    final kind = _pro ? 'pro' : 'fast';
-    final cost = _pro ? 50 : 10;
+    const kind = 'pro';
+    const cost = 50;
     setState(() => _checking = true);
     try {
       final balance = await loadCredits();
@@ -86,7 +117,7 @@ class _AnalyzeState extends State<AnalyzeScreen> {
         _checking = false;
         _progress = 0;
       });
-      final depth = _pro ? 18 : 14;
+      const depth = 26;
       if (game.isFen) {
         await _position(game.text, depth, kind);
       } else {
@@ -144,18 +175,16 @@ class _AnalyzeState extends State<AnalyzeScreen> {
         if (game != null)
           Panel(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SwitchListTile(
-                title: const Text('Pro analysis'),
-                subtitle: Text(_pro ? 'Depth 18, 50 credits' : 'Fast: depth 14, 10 credits'),
-                value: _pro,
-                onChanged: busy ? null : (v) => setState(() => _pro = v),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text('Depth 26, 50 credits. This can take a long time; keep this page open.'),
               ),
               FilledButton(
                 onPressed: _checking ? null : _progress != null ? Engine.instance.cancel : _run,
                 child: Text(_checking
                     ? 'Checking balance…'
                     : _progress != null
-                        ? 'Cancel'
+                        ? 'Cancel (${(_progress! * 100).round()}%)'
                         : game.isFen
                             ? 'Analyze position'
                             : 'Analyze game'),

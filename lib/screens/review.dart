@@ -53,6 +53,15 @@ class _ReviewState extends State<ReviewScreen> {
               ),
           ]),
         )),
+        if (m != null)
+          Material(
+            color: const Color(0xDD2B180C),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(padding: const EdgeInsets.all(8), child: Text('Engine choices instead of ${m.san}')),
+              for (final a in m.alts)
+                Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: Text(a)),
+            ]),
+          ),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [

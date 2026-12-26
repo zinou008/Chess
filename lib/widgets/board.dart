@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 class Board extends StatelessWidget {
-  const Board({super.key, required this.fen, required this.marks, this.badge, this.dots = const [], this.onTap, this.flipped = false});
+  const Board({super.key, required this.fen, required this.marks, this.badge, this.dots = const [], this.onTap, this.flipped = false, this.arrows = const []});
+  final List<(String, String, Color)> arrows;
   final bool flipped;
   final List<String> dots;
   final void Function(String square)? onTap;
@@ -55,6 +56,16 @@ class Board extends StatelessWidget {
                 child: const DecoratedBox(
                     decoration: BoxDecoration(color: Color(0x88245B2A), shape: BoxShape.circle)),
               ),
+            if (arrows.isNotEmpty)
+              IgnorePointer(
+                child: CustomPaint(
+                  size: Size.square(box.maxWidth),
+                  painter: _Arrows([
+                    for (final (a, b, c) in arrows)
+                      (Offset(left(a) + s / 2, top(a) + s / 2), Offset(left(b) + s / 2, top(b) + s / 2), c)
+                  ], s),
+                ),
+              ),
             if (badge != null && marks.length == 2)
               Positioned(
                 left: left(marks[1]) + s * .65,
@@ -65,4 +76,27 @@ class Board extends StatelessWidget {
           ]),
         ));
       });
+}
+
+class _Arrows extends CustomPainter {
+  _Arrows(this.list, this.s);
+  final List<(Offset, Offset, Color)> list;
+  final double s;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final (a, b, color) in list) {
+      final d = (b - a) / (b - a).distance;
+      final n = Offset(-d.dy, d.dx) * (s * .25);
+      final base = b - d * (s * .4);
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = s * .18;
+      canvas.drawLine(a, base, paint);
+      canvas.drawPath(Path()..addPolygon([b, base + n, base - n], true), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Arrows old) => true;
 }
