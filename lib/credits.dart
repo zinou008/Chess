@@ -73,7 +73,7 @@ class CreditsChip extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.monetization_on, color: brass, size: 20),
               const SizedBox(width: 6),
-              ValueListenableBuilder<int>(
+              ValueListenableBuilder<int?>(
                 valueListenable: credits,
                 builder: (_, v, child) => Text('${v ?? '–'}', style: const TextStyle(color: cream, fontWeight: FontWeight.bold)),
               ),
