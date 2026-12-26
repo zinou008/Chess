@@ -1,6 +1,5 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'app_config.dart';
 import 'config.dart';
 import 'screens/shop.dart';
 import 'theme.dart';

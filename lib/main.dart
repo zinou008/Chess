@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
-import 'app_config.dart';
 import 'config.dart';
 import 'credits.dart';
 import 'screens/home.dart';

@@ -2,7 +2,7 @@ import 'package:dartchess/dartchess.dart' hide Board, File;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../analysis.dart';
-import '../app_config.dart';
+import '../config.dart';
 import '../credits.dart';
 import '../engine.dart';
 import '../theme.dart';

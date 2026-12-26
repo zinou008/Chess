@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../app_config.dart';
 import '../config.dart';
 import '../credits.dart';
 import '../theme.dart';

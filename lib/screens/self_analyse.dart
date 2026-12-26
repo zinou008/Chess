@@ -3,7 +3,7 @@ import 'package:dartchess/dartchess.dart' hide Board, File;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../analysis.dart';
-import '../app_config.dart';
+import '../config.dart';
 import '../engine.dart';
 import '../widgets/board.dart';
 import '../widgets/import_dialog.dart';
