@@ -79,7 +79,7 @@ class _AnalyzeState extends State<ReviewImportScreen> {
   }
 
   /// A FEN has no moves to classify, so show the engine's best move instead.
-  Future<void> _position(String fen, int depth, String kind) async {
+  Future<void> _position(String fen, int depth) async {
     final pos = Chess.fromSetup(Setup.parseFen(fen));
     if (pos.isGameOver) throw Exception('The game is already over in this position');
     await Engine.instance.init();
@@ -96,7 +96,7 @@ class _AnalyzeState extends State<ReviewImportScreen> {
     final san = pos.makeSan(pos.normalizeMove(NormalMove.fromUci(eval.best))).$2;
     if (!mounted) return;
     // Charge before showing the answer, so a refused charge shows nothing.
-    await spendCredits(kind);
+    await spendCredits('fast');
     if (!mounted) return;
     setState(() {
       _result = 'Best move: $san  •  $score\n\n${[for (final l in eval.lines) '${scoreText(l, pos.turn)}   ${pvText(pos, l.pv, 5)}'].join('\n')}';
@@ -106,8 +106,9 @@ class _AnalyzeState extends State<ReviewImportScreen> {
 
   Future<void> _run() async {
     final game = _game!;
-    const kind = 'pro';
-    const cost = 50;
+    const cost = 10;
+    // Lite for now; depth 26 comes with the full engine on the server.
+    const depth = 16;
     setState(() => _checking = true);
     try {
       final balance = await loadCredits();
@@ -117,15 +118,14 @@ class _AnalyzeState extends State<ReviewImportScreen> {
         _checking = false;
         _progress = 0;
       });
-      const depth = 26;
       if (game.isFen) {
-        await _position(game.text, depth, kind);
+        await _position(game.text, depth);
       } else {
         final report = await analyze(game.text, depth, (v) {
           if (mounted) setState(() => _progress = v);
         });
         if (!mounted) return;
-        await spendCredits(kind);
+        await spendCredits('fast');
         if (mounted) {
           Navigator.push(context, MaterialPageRoute(builder: (_) => SummaryScreen(report)));
         }
@@ -177,7 +177,7 @@ class _AnalyzeState extends State<ReviewImportScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Padding(
                 padding: EdgeInsets.only(bottom: 8),
-                child: Text('Depth 26, 50 credits. This can take a long time; keep this page open.'),
+                child: Text('Stockfish 18 Lite, depth 16, 10 credits. Keep this page open.'),
               ),
               FilledButton(
                 onPressed: _checking ? null : _progress != null ? Engine.instance.cancel : _run,

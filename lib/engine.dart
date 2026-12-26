@@ -1,7 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
-import 'package:stockfish/stockfish.dart';
+import 'package:flutter/services.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 class Line {
   Line(this.cp, this.mate, this.pv);
@@ -17,37 +18,52 @@ class Eval {
   int? get mate => lines.isEmpty ? null : lines.first.mate;
 }
 
-/// One engine for the whole app: the plugin allows a single instance.
+/// Stockfish 18 Lite (WebAssembly) running in a hidden WebView.
 class Engine {
   Engine._();
   static final instance = Engine._();
-  late final Stockfish _sf = Stockfish();
+  final _out = StreamController<String>.broadcast();
+  final _web = WebViewController();
+  Future<void>? _ready;
+  bool _up = false;
   bool cancelled = false;
-
-  Future<void> init() async {
-    cancelled = false;
-    while (_sf.state.value == StockfishState.starting) {
-      await Future.delayed(const Duration(milliseconds: 100));
-    }
-    if (_sf.state.value != StockfishState.ready) throw Exception('Could not start the engine');
-    await _send('isready', 'readyok');
-  }
-
-  Future<void> _send(String cmd, String until, [void Function(String)? onLine]) async {
-    final done = Completer<void>();
-    final sub = _sf.stdout.listen((line) {
-      onLine?.call(line);
-      if (line.startsWith(until) && !done.isCompleted) done.complete();
-    });
-    _sf.stdin = cmd;
-    try {
-      await done.future;
-    } finally {
-      await sub.cancel();
-    }
-  }
-
   Future<void> _queue = Future.value();
+
+  Future<void> init() {
+    cancelled = false;
+    return _ready ??= _start().catchError((Object e) {
+      _ready = null;
+      throw e;
+    });
+  }
+
+  Future<void> _start() async {
+    // A worker cannot load WebAssembly from app assets, so serve them locally.
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      final name = request.uri.pathSegments.last;
+      try {
+        final data = await rootBundle.load('assets/engine/$name');
+        request.response.headers.contentType = name.endsWith('.wasm')
+            ? ContentType('application', 'wasm')
+            : name.endsWith('.js')
+                ? ContentType('text', 'javascript')
+                : ContentType.html;
+        request.response.add(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      } catch (_) {
+        request.response.statusCode = HttpStatus.notFound;
+      }
+      await request.response.close();
+    });
+    await _web.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await _web.addJavaScriptChannel('Out', onMessageReceived: (m) => m.message.split('\n').forEach(_out.add));
+    final ok = _out.stream.firstWhere((l) => l == 'uciok').timeout(const Duration(seconds: 30));
+    await _web.loadRequest(Uri.parse('http://127.0.0.1:${server.port}/index.html'));
+    await ok;
+    _up = true;
+  }
+
+  void _say(String command) => _web.runJavaScript('engine.postMessage(${jsonEncode(command)})');
 
   /// Scores are from the side to move. Searches run one at a time.
   Future<Eval> evaluate(String fen, int depth,
@@ -56,32 +72,41 @@ class Engine {
       if (cancelled) throw Exception('Analysis cancelled');
       if (stale?.call() ?? false) return Eval([], '');
       final found = <int, Line>{};
+      List<Line> sorted() => [for (final k in found.keys.toList()..sort()) found[k]!];
       var best = '';
-      _sf.stdin = 'setoption name Threads value ${max(1, min(4, Platform.numberOfProcessors ~/ 2))}';
-      _sf.stdin = 'setoption name Hash value 128';
-      _sf.stdin = 'setoption name MultiPV value $multiPv';
-      _sf.stdin = 'position fen $fen';
-      await _send('go depth $depth', 'bestmove', (l) {
-        if (l.startsWith('bestmove')) best = l.split(' ')[1];
+      final done = Completer<void>();
+      final sub = _out.stream.listen((l) {
+        if (l.startsWith('bestmove')) {
+          best = l.split(' ')[1];
+          if (!done.isCompleted) done.complete();
+        }
         final m = RegExp(r' depth (\d+) .*?multipv (\d+) .*?score (cp|mate) (-?\d+).*? pv (.+)').firstMatch(l);
         if (m == null || l.contains('bound')) return;
         final v = int.parse(m[4]!);
         found[int.parse(m[2]!)] = Line(m[3] == 'cp' ? v : null, m[3] == 'mate' ? v : null, m[5]!.split(' '));
-        onUpdate?.call([for (final k in found.keys.toList()..sort()) found[k]!], int.parse(m[1]!));
+        onUpdate?.call(sorted(), int.parse(m[1]!));
       });
+      _say('setoption name MultiPV value $multiPv');
+      _say('position fen $fen');
+      _say('go depth $depth');
+      try {
+        await done.future;
+      } finally {
+        await sub.cancel();
+      }
       if (cancelled) throw Exception('Analysis cancelled');
-      return Eval([for (final k in found.keys.toList()..sort()) found[k]!], best);
+      return Eval(sorted(), best);
     });
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
 
-  void stop() {
-    if (_sf.state.value == StockfishState.ready) _sf.stdin = 'stop';
-  }
-
   void cancel() {
     cancelled = true;
-    if (_sf.state.value == StockfishState.ready) _sf.stdin = 'stop';
+    stop();
+  }
+
+  void stop() {
+    if (_up) _say('stop');
   }
 }

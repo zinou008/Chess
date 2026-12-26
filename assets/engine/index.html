@@ -1,0 +1,5 @@
+<script>
+var engine = new Worker('stockfish-18-lite-single.js');
+engine.onmessage = function (e) { Out.postMessage(String(e.data)); };
+engine.postMessage('uci');
+</script>

@@ -62,7 +62,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
         final f = pos.fen.split(' ');
         f[1] = f[1] == 'w' ? 'b' : 'w';
         f[3] = '-';
-        final t = await Engine.instance.evaluate(f.join(' '), 12, stale: stale);
+        final t = await Engine.instance.evaluate(f.join(' '), 8, stale: stale);
         if (!stale()) setState(() => _threat = t.best);
       }
       await Engine.instance.evaluate(pos.fen, 20, multiPv: 2, stale: stale, onUpdate: (lines, depth) {
@@ -225,7 +225,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
       appBar: AppBar(
         title: const Text('Analysis'),
         actions: [
-          Center(child: Text('$_reached')),
+          Center(child: Text('Depth $_reached/20')),
           IconButton(onPressed: _settings, icon: const Icon(Icons.settings)),
         ],
       ),

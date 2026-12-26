@@ -21,3 +21,9 @@
 
 `reward-ad` is for testing only: it grants points without proof that an ad was watched
 (5 a day at most). Replace it with AdMob server-side verification before publishing.
+
+## Engines
+
+Stockfish 18 Lite in `assets/engine/` (GPL-3.0) runs both Self Analyse and Review Game.
+
+`server/` is not used yet. It is a starting point for full Stockfish 18 on Render, called by a Supabase Edge Function.
