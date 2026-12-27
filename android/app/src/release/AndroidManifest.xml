@@ -1,4 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:networkSecurityConfig="@xml/local_engine" />
+    <application android:networkSecurityConfig="@xml/local_engine">
+        <activity android:name=".MainActivity" android:exported="true">
+            <!-- The login link is handled by supabase_flutter. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="chessanalyzer" android:host="login-callback" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

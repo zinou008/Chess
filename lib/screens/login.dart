@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException, AuthRetryableFetchException;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config.dart';
 import '../theme.dart';
+
+/// Must be listed in Supabase under Authentication > URL Configuration.
+const loginRedirect = 'chessanalyzer://login-callback';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -32,6 +35,19 @@ class _LoginState extends State<LoginScreen> {
     });
   }
 
+  Future<void> _google() async {
+    setState(() => _message = null);
+    try {
+      final opened = await supabase.auth.signInWithOAuth(OAuthProvider.google,
+          redirectTo: loginRedirect, authScreenLaunchMode: LaunchMode.externalApplication);
+      if (!opened) _show('Could not open the browser.');
+    } on AuthException catch (e) {
+      _show(e.message);
+    } catch (_) {
+      _show('Something went wrong. Try again.');
+    }
+  }
+
   /// A successful sign in needs nothing here: main.dart swaps in the home page.
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
@@ -42,7 +58,8 @@ class _LoginState extends State<LoginScreen> {
     final email = _email.text.trim();
     try {
       if (_signUp) {
-        final result = await supabase.auth.signUp(email: email, password: _password.text);
+        final result = await supabase.auth
+            .signUp(email: email, password: _password.text, emailRedirectTo: loginRedirect);
         if (result.session == null) {
           _show('Check your email to confirm your account, then sign in.', signUp: false);
         }
@@ -77,6 +94,15 @@ class _LoginState extends State<LoginScreen> {
                     key: _form,
                     child: AutofillGroup(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _google,
+                          icon: const Icon(Icons.account_circle),
+                          label: const Text('Continue with Google'),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Text('or use your email', textAlign: TextAlign.center),
+                        ),
                         TextFormField(
                           controller: _email,
                           enabled: !_busy,
