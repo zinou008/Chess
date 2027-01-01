@@ -45,8 +45,18 @@ jobs:
       - name: Print APK SHA-1
         run: |
           APK="build/app/outputs/flutter-apk/app-release.apk"
-          CERT=$(unzip -Z1 "$APK" | grep -E '^META-INF/.*\.(RSA|DSA|EC)$' | head -n 1)
-          unzip -p "$APK" "$CERT" | keytool -printcert | grep -iE "sha1|sha-1|owner|issuer" || true
+          ls -lh "$APK"
+          unzip -Z1 "$APK" | grep '^META-INF/' || true
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* 2>/dev/null | sort -V | tail -n 1)
+          if [ -x "$BUILD_TOOLS/apksigner" ]; then
+            "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | grep -iE "SHA-1|SHA-256|Signer" || true
+          fi
+
+          CERT=$(unzip -Z1 "$APK" | grep -E '^META-INF/.*\.(RSA|DSA|EC|SF)$' | head -n 1 || true)
+          if [ -n "$CERT" ]; then
+            unzip -p "$APK" "$CERT" | keytool -printcert 2>/dev/null | grep -iE "SHA1|SHA-1|SHA256|Owner|Issuer" || true
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: apk
