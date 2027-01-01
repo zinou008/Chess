@@ -42,8 +42,12 @@ jobs:
           flutter build apk --release
           --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}"
           --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
+      - name: Print APK SHA-1
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          CERT=$(unzip -Z1 "$APK" | grep -E '^META-INF/.*\.(RSA|DSA|EC)$' | head -n 1)
+          unzip -p "$APK" "$CERT" | keytool -printcert | grep -iE "sha1|sha-1|owner|issuer" || true
       - uses: actions/upload-artifact@v6
         with:
           name: apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          
