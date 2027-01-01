@@ -1,3 +1,4 @@
+import 'package:dartchess/dartchess.dart' hide Board, File;
 import 'package:flutter/material.dart';
 import '../analysis.dart';
 import '../widgets/board.dart';
@@ -12,11 +13,48 @@ class ReviewScreen extends StatefulWidget {
 
 class _ReviewState extends State<ReviewScreen> {
   int _ply = 0;
-  void _go(int n) => setState(() => _ply = n.clamp(0, widget.report.length));
+  /// The alternative line being played on the board, and how far into it.
+  int? _alt;
+  int _step = 1;
+
+  void _go(int n) => setState(() {
+        _ply = n.clamp(0, widget.report.length);
+        _alt = null;
+      });
+
+  Widget _alternative(MoveReport m, Position before, int i) {
+    final line = m.alts[i];
+    final moves = lineMoves(before, line.pv, 8);
+    final played = moves.isNotEmpty && moves.first.$2 == m.san;
+    return ListTile(
+      dense: true,
+      selected: _alt == i,
+      selectedTileColor: Colors.white12,
+      leading: Container(
+        width: 62,
+        padding: const EdgeInsets.all(4),
+        color: Colors.white,
+        child: Text(scoreText(line, before.turn),
+            textAlign: TextAlign.center, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+      ),
+      title: Text(numbered(before, [for (final (_, san, _) in moves) san])),
+      subtitle: played ? const Text('Played in the game') : null,
+      onTap: moves.isEmpty
+          ? null
+          : () => setState(() {
+                _alt = i;
+                _step = 1;
+              }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final m = _ply == 0 ? null : widget.report[_ply - 1];
+    final before = m == null ? null : Chess.fromSetup(Setup.parseFen(m.before));
+    final line = _alt == null ? null : lineMoves(before!, m!.alts[_alt!].pv, 8);
+    final shown = line?[_step - 1];
+    final squares = shown == null ? null : moveSquares(shown.$1, shown.$2);
     return WoodScaffold(
       title: 'Game review',
       body: ListView(children: [
@@ -38,10 +76,23 @@ class _ReviewState extends State<ReviewScreen> {
           backgroundColor: Colors.black,
         ),
         Board(
-          fen: m?.fen ?? widget.report.first.before,
-          marks: m == null ? const [] : [m.from, m.to],
-          badge: m?.label,
+          fen: shown?.$3.fen ?? m?.fen ?? widget.report.first.before,
+          marks: squares != null ? [squares.$1, squares.$2] : m == null ? const [] : [m.from, m.to],
+          badge: line == null ? m?.label : null,
         ),
+        if (line != null)
+          Material(
+            color: const Color(0xDD2B180C),
+            child: Row(children: [
+              IconButton(
+                  onPressed: _step > 1 ? () => setState(() => _step--) : null, icon: const Icon(Icons.chevron_left)),
+              Expanded(child: Text('Alternative: ${shown!.$2}  ($_step/${line.length})', textAlign: TextAlign.center)),
+              IconButton(
+                  onPressed: _step < line.length ? () => setState(() => _step++) : null,
+                  icon: const Icon(Icons.chevron_right)),
+              TextButton(onPressed: () => setState(() => _alt = null), child: const Text('Back to game')),
+            ]),
+          ),
         Material(color: const Color(0xDD2B180C), child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(children: [
@@ -57,9 +108,10 @@ class _ReviewState extends State<ReviewScreen> {
           Material(
             color: const Color(0xDD2B180C),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(padding: const EdgeInsets.all(8), child: Text('Engine choices instead of ${m.san}')),
-              for (final a in m.alts)
-                Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: Text(a)),
+              Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text('Alternative moves instead of ${m.san} (tap to play)')),
+              for (var i = 0; i < m.alts.length; i++) _alternative(m, before!, i),
             ]),
           ),
         Padding(

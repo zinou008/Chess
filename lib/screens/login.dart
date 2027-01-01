@@ -96,7 +96,8 @@ class _LoginState extends State<LoginScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         OutlinedButton.icon(
                           onPressed: _busy ? null : _google,
-                          icon: const Icon(Icons.account_circle),
+                          style: OutlinedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black87),
+                          icon: Image.asset('assets/google.png', width: 20, height: 20),
                           label: const Text('Continue with Google'),
                         ),
                         const Padding(

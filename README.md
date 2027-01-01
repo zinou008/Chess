@@ -6,7 +6,7 @@
 
 - Android and iOS only: the `stockfish` plugin has no web support.
 - Stockfish and dartchess are GPL-3.0, so a published app must release its source under GPL.
-- Brilliant and Great are not detected yet. The opening book is small.
+- Brilliant moves are detected (`lib/brilliant.dart`): a sound, voluntary piece sacrifice. Great is not detected yet.
 - Needs Flutter 3.35 or newer.
 
 ## Supabase
