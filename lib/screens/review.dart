@@ -57,12 +57,11 @@ class _ReviewState extends State<ReviewScreen> {
     final squares = shown == null ? null : moveSquares(shown.$1, shown.$2);
     return WoodScaffold(
       title: 'Game review',
+      veiled: true,
       body: ListView(children: [
-        Card(
-          color: Colors.white,
-          margin: const EdgeInsets.all(12),
+        Material(
+          color: veil,
           child: ListTile(
-            textColor: Colors.black87,
             leading: m == null ? null : Image.asset('assets/icons/${m.label}.png', width: 32),
             title: Text(m == null ? 'Press Next to start.' : '${m.san}: ${labels[m.label]!.$1}'),
             subtitle: m == null ? null : Text(labels[m.label]!.$2),

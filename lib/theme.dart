@@ -4,6 +4,9 @@ const cream = Color(0xFFF4E5CB);
 const walnut = Color(0xFF2B180C);
 const brass = Color(0xFFE8B563);
 
+/// Black at 65% opacity, behind the bars around the board.
+const veil = Color(0xA6000000);
+
 final appTheme = ThemeData(
   brightness: Brightness.dark,
   colorScheme: ColorScheme.fromSeed(seedColor: brass, brightness: Brightness.dark)
@@ -23,7 +26,8 @@ final appTheme = ThemeData(
 
 /// Every page paints its own wood, so page transitions never overlap.
 class WoodScaffold extends StatelessWidget {
-  const WoodScaffold({super.key, this.title, this.actions, required this.body});
+  const WoodScaffold({super.key, this.title, this.actions, this.veiled = false, required this.body});
+  final bool veiled;
   final List<Widget>? actions;
   final String? title;
   final Widget body;
@@ -32,7 +36,7 @@ class WoodScaffold extends StatelessWidget {
         decoration: const BoxDecoration(
             image: DecorationImage(image: AssetImage('assets/wood.jpg'), fit: BoxFit.cover)),
         child: Scaffold(
-          appBar: title == null ? null : AppBar(title: FittedBox(fit: BoxFit.scaleDown, child: Text(title!)), actions: actions),
+          appBar: title == null ? null : AppBar(backgroundColor: veiled ? veil : null, title: FittedBox(fit: BoxFit.scaleDown, child: Text(title!)), actions: actions),
           body: SafeArea(child: body),
         ),
       );

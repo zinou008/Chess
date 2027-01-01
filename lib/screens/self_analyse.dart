@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import '../analysis.dart';
 import '../config.dart';
 import '../engine.dart';
+import '../move_tree.dart';
+import '../theme.dart';
 import '../widgets/board.dart';
 import '../widgets/import_dialog.dart';
-
-typedef _Node = ({Position pos, String san, String? from, String? to});
 
 class SelfAnalyseScreen extends StatefulWidget {
   const SelfAnalyseScreen({super.key});
@@ -17,8 +17,9 @@ class SelfAnalyseScreen extends StatefulWidget {
 }
 
 class _SelfState extends State<SelfAnalyseScreen> {
-  List<_Node> _h = [(pos: Chess.initial, san: '', from: null, to: null)];
-  int _i = 0, _gen = 0, _reached = 0;
+  MoveNode _root = MoveNode(Chess.initial);
+  late MoveNode _node = _root;
+  int _gen = 0, _reached = 0;
   String? _sel, _threat;
   List<Line> _lines = [];
   bool _flip = false;
@@ -30,7 +31,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
     'Engine Lines': true,
   };
 
-  Position get _pos => _h[_i].pos;
+  Position get _pos => _node.pos;
 
   @override
   void initState() {
@@ -48,7 +49,8 @@ class _SelfState extends State<SelfAnalyseScreen> {
   Future<void> _think() async {
     final gen = ++_gen;
     bool stale() => gen != _gen;
-    final pos = _pos;
+    final node = _node;
+    final pos = node.pos;
     Engine.instance.stop();
     setState(() {
       _lines = [];
@@ -71,6 +73,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
           setState(() {
             _lines = lines;
             _reached = depth;
+            if (lines.isNotEmpty) node.eval = scoreText(lines.first, pos.turn);
           });
         }
       });
@@ -81,11 +84,21 @@ class _SelfState extends State<SelfAnalyseScreen> {
     }
   }
 
-  void _go(int n) {
-    final next = n.clamp(0, _h.length - 1);
-    if (next == _i) return;
+  void _goto(MoveNode? node) {
+    if (node == null || node == _node) return;
     setState(() {
-      _i = next;
+      for (var n = node; n.parent != null; n = n.parent!) {
+        n.parent!.last = n;
+      }
+      _node = node;
+      _sel = null;
+    });
+    _think();
+  }
+
+  void _reset(MoveNode root) {
+    setState(() {
+      _root = _node = root;
       _sel = null;
     });
     _think();
@@ -109,14 +122,8 @@ class _SelfState extends State<SelfAnalyseScreen> {
           if (role == null || !mounted) return;
           move = NormalMove(from: a, to: b, promotion: role);
         }
-        final (next, san) = _pos.makeSan(move);
         if (_opt['Sounds']!) SystemSound.play(SystemSoundType.click);
-        setState(() {
-          _h = [..._h.take(_i + 1), (pos: next, san: san, from: from, to: sq)];
-          _i++;
-          _sel = null;
-        });
-        _think();
+        _goto(_node.play(move as NormalMove));
         return;
       }
     }
@@ -127,29 +134,61 @@ class _SelfState extends State<SelfAnalyseScreen> {
     final g = await showDialog<Imported>(context: context, builder: (_) => const ImportDialog());
     if (g == null || !mounted) return;
     final game = g.isFen ? null : PgnGame.parsePgn(g.text);
-    Position p = game == null
+    final root = MoveNode(game == null
         ? Chess.fromSetup(Setup.parseFen(g.text))
-        : PgnGame.startingPosition(game.headers);
-    final nodes = <_Node>[(pos: p, san: '', from: null, to: null)];
-    for (final n in game?.moves.mainline() ?? <PgnNodeData>[]) {
-      final m = p.parseSan(n.san);
-      if (m is! NormalMove) break;
-      final (next, san) = p.makeSan(m);
-      nodes.add((pos: next, san: san, from: m.from.name, to: m.to.name));
-      p = next;
+        : PgnGame.startingPosition(game.headers));
+    // Variations in the PGN become branches of the tree.
+    void add(PgnNode<PgnNodeData> from, MoveNode node) {
+      for (final child in from.children) {
+        final move = node.pos.parseSan(child.data.san);
+        if (move is NormalMove) add(child, node.play(move));
+      }
     }
-    setState(() {
-      _h = nodes;
-      _i = 0;
-      _sel = null;
-    });
-    _think();
+
+    if (game != null) add(game.moves, root);
+    _reset(root);
   }
 
   String get _pgn {
-    final start = _h.first.pos;
-    final header = start.fen == Chess.initial.fen ? '' : '[SetUp "1"]\n[FEN "${start.fen}"]\n\n';
-    return '$header${numbered(start, _h.skip(1).map((n) => n.san))}';
+    final fen = _root.pos.fen;
+    final header = fen == Chess.initial.fen ? '' : '[SetUp "1"]\n[FEN "$fen"]\n\n';
+    return '$header${_root.movetext()}';
+  }
+
+  Widget _chip(MoveNode n, bool first) => InkWell(
+        onTap: () => _goto(n),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          color: n == _node ? Colors.white24 : null,
+          child: Text.rich(TextSpan(text: n.label(first), children: [
+            if (n.eval != null) TextSpan(text: ' ${n.eval}', style: const TextStyle(fontSize: 11, color: brass)),
+          ])),
+        ),
+      );
+
+  /// One wrapped row per stretch of moves; variations are indented under the move they replace.
+  List<Widget> _tree(MoveNode node, int depth, [List<Widget> start = const []]) {
+    final rows = <Widget>[];
+    var chips = [...start];
+    void flush() {
+      if (chips.isEmpty) return;
+      rows.add(Padding(padding: EdgeInsets.only(left: 14.0 * depth), child: Wrap(children: chips)));
+      chips = [];
+    }
+
+    while (node.children.isNotEmpty) {
+      final main = node.children.first;
+      chips.add(_chip(main, chips.isEmpty));
+      if (node.children.length > 1) {
+        flush();
+        for (final v in node.children.skip(1)) {
+          rows.addAll(_tree(v, depth + 1, [_chip(v, true)]));
+        }
+      }
+      node = main;
+    }
+    flush();
+    return rows;
   }
 
   void _options() => showModalBottomSheet<void>(
@@ -168,12 +207,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
               item(Icons.screen_rotation_alt, 'Flip board', () => setState(() => _flip = !_flip)),
               item(Icons.copy, 'Copy PGN', () => Clipboard.setData(ClipboardData(text: _pgn))),
               item(Icons.refresh, 'New analysis', () {
-                setState(() {
-                  _h = [(pos: Chess.initial, san: '', from: null, to: null)];
-                  _i = 0;
-                  _sel = null;
-                });
-                _think();
+                _reset(MoveNode(Chess.initial));
               }),
             ]),
           );
@@ -211,7 +245,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final node = _h[_i];
+    final node = _node;
     final top = _lines.isEmpty ? null : _lines.first;
     final sign = _pos.turn == Side.white ? 1 : -1;
     final share = top == null
@@ -221,19 +255,17 @@ class _SelfState extends State<SelfAnalyseScreen> {
             : 1 / (1 + exp(-0.00368208 * sign * top.cp!));
     (String, String, Color)? arrow(String? uci, Color color) =>
         uci == null || uci.length < 4 ? null : (uci.substring(0, 2), uci.substring(2, 4), color);
-    return Scaffold(
-      backgroundColor: const Color(0xFF262522),
-      appBar: AppBar(
-        title: const Text('Analysis'),
+    return WoodScaffold(
+        title: 'Analysis',
+        veiled: true,
         actions: [
           Center(child: Text('Depth $_reached/${AppConfig.selfDepth}')),
           IconButton(onPressed: _settings, icon: const Icon(Icons.settings)),
         ],
-      ),
-      body: SafeArea(
-        child: Column(children: [
+        body: Column(children: [
           Expanded(
             child: ListView(children: [
+              Material(color: veil, child: Column(children: [
               ListTile(
                 dense: true,
                 title: const Text('White – Black *', style: TextStyle(fontSize: 18)),
@@ -275,6 +307,7 @@ class _SelfState extends State<SelfAnalyseScreen> {
                     ]),
                   ),
               const SizedBox(height: 8),
+              ])),
               Board(
                 fen: _pos.fen,
                 flipped: _flip,
@@ -288,27 +321,33 @@ class _SelfState extends State<SelfAnalyseScreen> {
                   if (_opt['Threat Arrows']!) ?arrow(_threat, const Color(0xBBC0392B)),
                 ],
               ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                    _pos.isCheckmate
-                        ? 'Checkmate'
-                        : _i > 0
-                            ? node.san
-                            : node.pos.fen == Chess.initial.fen
-                                ? 'Starting Position'
-                                : 'Custom Position',
-                    textAlign: TextAlign.center),
+              Material(
+                color: veil,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(_pos.isCheckmate ? 'Analysis Tree  •  Checkmate' : 'Analysis Tree',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    InkWell(
+                      onTap: () => _goto(_root),
+                      child: const Padding(padding: EdgeInsets.all(6), child: Text('Start')),
+                    ),
+                    ..._tree(_root, 0),
+                  ]),
+                ),
               ),
             ]),
           ),
-          Row(children: [
-            _button(Icons.list, 'Options', _options),
-            _button(Icons.chevron_left, 'Back', () => _go(_i - 1)),
-            _button(Icons.chevron_right, 'Forward', () => _go(_i + 1)),
-          ]),
+          Material(
+            color: veil,
+            child: Row(children: [
+              _button(Icons.list, 'Options', _options),
+              _button(Icons.chevron_left, 'Back', () => _goto(_node.parent)),
+              _button(Icons.chevron_right, 'Forward',
+                  () => _goto(_node.last ?? _node.children.firstOrNull)),
+            ]),
+          ),
         ]),
-      ),
-    );
+      );
   }
 }
